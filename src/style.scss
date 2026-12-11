@@ -474,19 +474,9 @@ body {
     color: var(--muted);
 }
 
-// Arnold page: day names instead of numbers
-.day-nav.week {
-    grid-template-columns: repeat(7, 1fr);
-    gap: 5px;
-
-    a {
-        font-size: 14px;
-    }
-
-    a.today:not(.active) {
-        border-color: var(--accent);
-        color: var(--head);
-    }
+// Arnold page: 4 days in the cycle
+.day-nav.cycle {
+    grid-template-columns: auto repeat(4, 1fr);
 }
 
 .session-meta {
