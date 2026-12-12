@@ -1,13 +1,8 @@
 ---
 import "../style.scss";
-import Day from "../components/Day.astro";
-import Session from "../components/Session.astro";
+import Lift from "../components/Lift.astro";
 import Tracker from "../components/Tracker.astro";
-import ChestWorkout from "../components/ChestWorkout.astro";
-import SecondSession from "../components/SecondSession.astro";
-import { back, quads, arms, shoulders, glutes, mobility } from "../data/routine";
-
-const dayNumbers = [1, 2, 3, 4, 5, 6, 7];
+import { days, daySets } from "../data/arnold";
 ---
 
 <!DOCTYPE html>
@@ -21,76 +16,61 @@ const dayNumbers = [1, 2, 3, 4, 5, 6, 7];
     <title>manny workout plan</title>
 </head>
 <body>
-    <main class="page" id="top" data-store="workout-progress-v5" data-open="remember" data-open-key="workout-open-day-v1">
-        <h1 class="page-title">workout plan</h1>
-        <a class="page-link" href="/arnold">Arnold Schwarzenegger's routine</a>
+    <main class="page" id="top" data-store="arnold-progress-v2" data-open="remember" data-open-key="arnold-open-day-v1">
+        <h1 class="page-title">Arnold Schwarzenegger's routine</h1>
+        <p class="page-intro">His prime routine as a 4-day split, one session a day: shoulders, arms, chest and back, then legs. Repeat the 4 days in order and take a rest day whenever you need one. The last day you opened reopens on its own.</p>
 
-        <nav class="day-nav" aria-label="days">
+        <nav class="day-nav cycle" aria-label="days">
             <span class="day-nav-label">day</span>
-            {dayNumbers.map((n) => <a href={`#day-${n}`} data-nav={n}>{n}</a>)}
+            {days.map((d) => <a href={`#day-${d.key}`} data-nav={d.key}>{d.n}</a>)}
         </nav>
 
         <details class="day guide">
             <summary>
                 <h2 class="day-main">
-                    <span class="day-title">how to use this page</span>
+                    <span class="day-title">how to run this routine</span>
                 </h2>
                 <span class="chev" aria-hidden="true"></span>
             </summary>
             <ul class="guide-list">
-                <li><strong>Sets:</strong> tap a set when it is done. The next set is outlined, and the counter on each day shows sets done out of the total.</li>
-                <li><strong>Supersets:</strong> do both exercises back to back with no rest, then tap the round. A round counts as two sets.</li>
-                <li><strong>Rest timer:</strong> starts on its own after each tap and buzzes when rest is over. Sets of 8 reps or fewer get 2 min, up to 12 reps get 90 sec, higher reps and supersets get 60 sec, and timed holds get 45 sec.</li>
+                <li><strong>Supersets:</strong> do both exercises back to back with no rest, then rest 60 sec. Finish every round of one superset before starting the next, and rest 2 to 3 min between supersets.</li>
+                <li><strong>Pyramids:</strong> add weight as the reps drop. The highlighted number is the target for the round you are on.</li>
+                <li><strong>Tempo:</strong> about 2 sec lowering and 1 to 2 sec lifting.</li>
+                <li><strong>Effort:</strong> take the last sets of each exercise close to failure, and add weight as you get stronger.</li>
+                <li><strong>Order:</strong> run day 1 to day 4, then start again at day 1. Take a rest day whenever you need one, and pick up at the next day in order.</li>
+                <li><strong>Tracking:</strong> tap a set or round when it is done. The rest timer starts on its own and buzzes when rest is over.</li>
             </ul>
+            <p class="guide-note">36 to 58 working sets a day and 191 per 4-day cycle, for about 5 to 7 hours of training per cycle. Each day trains its muscles with Arnold's full volume, so expect long sessions. The routine is reconstructed from Arnold's published training, so rest times and session lengths are estimates.</p>
         </details>
 
-        <details class="day mobility">
-            <summary>
-                <h2 class="day-main">
-                    <span class="day-title">mobility exercises</span>
-                </h2>
-                <span class="chev" aria-hidden="true"></span>
-            </summary>
-            <ul class="mobility-list">
-                {mobility.map((name) => <li>{name}</li>)}
-            </ul>
-        </details>
-
-        <Day n={1} title="morning chest · evening abs">
-            <ChestWorkout id="d1-am" variant="mid" label="morning: chest" />
-            <SecondSession id="d1-pm" day="d1" label="evening: abs + forearms" />
-        </Day>
-
-        <Day n={2} title="back & biceps · obliques">
-            <Session id="d2-back" label="back & biceps" items={back} />
-            <SecondSession id="d2-obl" day="d2" label="obliques + traps" />
-        </Day>
-
-        <Day n={3} title="quads · abs">
-            <Session id="d3-pm" label="quads" items={quads} />
-            <SecondSession id="d3-abs" day="d3" label="abs + hips" />
-        </Day>
-
-        <Day n={4} title="chest · obliques">
-            <ChestWorkout id="d4-chest" variant="incline" label="chest" />
-            <SecondSession id="d4-obl" day="d4" label="obliques + forearms" />
-        </Day>
-
-        <Day n={5} title="morning lower chest · evening arms + abs">
-            <ChestWorkout id="d5-am" variant="lower" label="morning: lower chest" />
-            <Session id="d5-pm" label="evening: arms" items={arms} />
-            <SecondSession id="d5-abs" day="d5" label="evening: abs + rear delts" />
-        </Day>
-
-        <Day n={6} title="shoulders · obliques">
-            <Session id="d6-shoulders" label="shoulders" items={shoulders} />
-            <SecondSession id="d6-obl" day="d6" label="obliques + traps" />
-        </Day>
-
-        <Day n={7} title="glutes & hamstrings · abs">
-            <Session id="d7-glutes" label="glutes & hamstrings" items={glutes} />
-            <SecondSession id="d7-abs" day="d7" label="abs + hips" />
-        </Day>
+        {days.map((d) => (
+            <details class="day" id={`day-${d.key}`} data-day={d.key}>
+                <summary>
+                    <h2 class="day-main">
+                        <span class="day-num">day {d.n}</span>
+                        <span class="day-title">{d.title}</span>
+                    </h2>
+                    <span class="day-progress" data-progress>0/{daySets(d)}</span>
+                    <span class="chev" aria-hidden="true"></span>
+                </summary>
+                <div class="day-body">
+                    <section class="session">
+                        <p class="session-meta">{d.time} · {daySets(d)} working sets</p>
+                        {d.sections.map((sec, xi) => (
+                            <>
+                                {sec.label && <h4 class="section-label">{sec.label}</h4>}
+                                <div class="lifts">
+                                    {sec.blocks.map((b, bi) => (
+                                        <Lift id={`d${d.key}-${xi}-${bi}`} block={b} />
+                                    ))}
+                                </div>
+                            </>
+                        ))}
+                    </section>
+                    <button type="button" class="reset" data-reset>reset day {d.n}</button>
+                </div>
+            </details>
+        ))}
     </main>
 
     <Tracker />
