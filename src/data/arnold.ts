@@ -104,13 +104,8 @@ export const days: Day[] = [
                 blocks: [
                     ss("A", { name: "Barbell Bench Press", reps: list("15, 15, 12, 8, 6") }, { name: "Wide-Grip Chin-Ups", reps: list("15, 15, 12, 8, 6") }),
                     ss("B", { name: "Incline Barbell Press", reps: list("15, 12, 12, 10, 10") }, { name: "T-Bar Rows", reps: list("15, 12, 12, 10, 10") }),
-                    ss("C", { name: "Dumbbell Flyes", reps: times(5, "10–15") }, { name: "Barbell Rows", reps: times(5, "10–15") }),
-                    ss("D", { name: "Chest Dips", reps: times(5, "15") }, { name: "Close-Grip Chin-Ups", reps: times(5, "12") }),
+                    ss("C", { name: "Chest Dips", reps: times(5, "15") }, { name: "Close-Grip Chin-Ups", reps: times(5, "12") }),
                 ],
-            },
-            {
-                label: "straight sets",
-                blocks: [st("Dumbbell Pullovers", times(5, "15–20"), 60, "60 sec")],
             },
             ...calvesAndAbs,
         ],
