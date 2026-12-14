@@ -73,7 +73,6 @@ export const days: Day[] = [
                     ss("A", { name: "Incline Dumbbell Curls", reps: list("12, 10, 8, 6, 5") }, { name: "Cable Triceps Pushdowns", reps: times(5, "10") }),
                     ss("B", { name: "Alternating Dumbbell Curls", reps: list("12, 10, 8, 8, 8") }, { name: "Overhead Dumbbell Extensions", reps: times(5, "10") }),
                     ss("C", { name: "EZ-Bar Preacher Curls", reps: times(5, "10") }, { name: "Lying Dumbbell Extensions", reps: times(5, "10") }),
-                    ss("D", { name: "Concentration Curls", reps: times(5, "10") }, { name: "Bench Dips", reps: times(5, "10") }),
                 ],
             },
             {
@@ -120,7 +119,7 @@ export const days: Day[] = [
                 label: "legs",
                 blocks: [
                     st("Barbell Squats", times(5, "8"), 150, "2 to 3 min"),
-                    st("Front Squats", times(5, "8–10"), 150, "2 to 3 min"),
+                    st("Pistol Squats", times(5, "8–10"), 150, "2 to 3 min"),
                     st("Leg Press", times(5, "10"), 120, "2 min"),
                     st("Leg Extensions", times(5, "10"), 60, "60 sec"),
                     st("Lying Leg Curls", times(8, "10"), 60, "60 sec"),
