@@ -118,7 +118,7 @@ export const days: Day[] = [
             {
                 label: "legs",
                 blocks: [
-                    st("Barbell Squats", times(5, "8"), 150, "2 to 3 min"),
+                    st("Heel-Elevated Goblet Squats", times(5, "8"), 150, "2 to 3 min"),
                     st("Pistol Squats", times(5, "8–10"), 150, "2 to 3 min"),
                     st("Leg Press", times(5, "10"), 120, "2 min"),
                     st("Leg Extensions", times(5, "10"), 60, "60 sec"),
