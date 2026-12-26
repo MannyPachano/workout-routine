@@ -18,7 +18,6 @@ export const goals: Goal[] = [
         name: "Meditation",
         target: "25 min",
         minimum: "5 min",
-        when: "Right after you wake up",
     },
     {
         key: "guitar",
@@ -33,7 +32,6 @@ export const goals: Goal[] = [
         name: "Hermetics",
         target: "20 min",
         minimum: "5 min",
-        when: "Study or practical exercises",
         note: "Write the exercises, experiences and progress in your journal. Move on only when you meet the exercise's mastery criteria.",
         phases: [
             { from: 1, to: 3, text: "Thought observation and self-analysis" },
@@ -47,6 +45,5 @@ export const goals: Goal[] = [
         name: "Thai",
         target: "1 podcast",
         minimum: "5 min",
-        when: "Listen to a Thai podcast. On a hard day, 5 min of any Thai audio.",
     },
 ];
