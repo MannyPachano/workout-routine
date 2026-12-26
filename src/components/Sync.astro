@@ -1,0 +1,258 @@
+---
+// Keeps goals and workout ticks the same on every device.
+// Each device holds a private sync code; changes go to /api/sync (a Netlify Function).
+---
+
+<dialog class="sync-dialog" id="sync-dialog" aria-labelledby="sync-title">
+    <div class="sync-box">
+        <h2 id="sync-title">Sync across devices</h2>
+
+        <div data-sync-off>
+            <p class="sync-text">Create a code here, then enter the same code on your other devices. Your goals and workout ticks will then match everywhere.</p>
+            <button type="button" class="sync-primary" data-sync-create>Create a sync code</button>
+            <label class="sync-label" for="sync-input">Already have a code from another device?</label>
+            <input id="sync-input" class="sync-input" data-sync-input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" />
+            <button type="button" class="sync-secondary" data-sync-join>Use this code</button>
+            <p class="sync-error" data-sync-error hidden></p>
+        </div>
+
+        <div data-sync-on hidden>
+            <p class="sync-text">Sync is on. Enter this code on your other devices:</p>
+            <code class="sync-code" data-sync-code></code>
+            <button type="button" class="sync-secondary" data-sync-copy>Copy code</button>
+            <p class="sync-status" data-sync-status></p>
+            <button type="button" class="sync-link" data-sync-leave>Turn off sync on this device</button>
+        </div>
+
+        <button type="button" class="sync-close" data-sync-close>Close</button>
+    </div>
+</dialog>
+
+<script>
+    type Entry = { v: unknown; t: number };
+    type Entries = Record<string, Entry>;
+
+    const CODE_KEY = "routine-sync-code";
+    const ENTRIES_KEY = "routine-sync-entries";
+    const page = document.querySelector<HTMLElement>("main.page");
+    const WORKOUT_KEY = page?.dataset.store ?? "arnold-progress-v2";
+    const GOALS_KEY = "goals-v1";
+
+    const get = (k: string) => {
+        try {
+            return localStorage.getItem(k);
+        } catch {
+            return null;
+        }
+    };
+    const put = (k: string, v: string) => {
+        try {
+            localStorage.setItem(k, v);
+        } catch {}
+    };
+    const drop = (k: string) => {
+        try {
+            localStorage.removeItem(k);
+        } catch {}
+    };
+    const parse = <T,>(s: string | null, fallback: T): T => {
+        try {
+            return s ? (JSON.parse(s) as T) : fallback;
+        } catch {
+            return fallback;
+        }
+    };
+
+    // Every tick is one entry with the time it changed, so two devices merge cleanly.
+    let entries = parse<Entries | null>(get(ENTRIES_KEY), null);
+    if (!entries) {
+        entries = {};
+        const goals = parse<Record<string, Record<string, string>>>(get(GOALS_KEY), {});
+        for (const [date, day] of Object.entries(goals)) {
+            for (const [goal, level] of Object.entries(day)) entries[`g:${date}:${goal}`] = { v: level, t: 1 };
+        }
+        const sets = parse<Record<string, boolean>>(get(WORKOUT_KEY), {});
+        for (const [key, on] of Object.entries(sets)) if (on) entries[`w:${key}`] = { v: true, t: 1 };
+        put(ENTRIES_KEY, JSON.stringify(entries));
+    }
+    const all = entries;
+
+    const saveEntries = () => put(ENTRIES_KEY, JSON.stringify(all));
+
+    const merge = (incoming: Entries | undefined) => {
+        let changed = false;
+        for (const [k, e] of Object.entries(incoming ?? {})) {
+            if (!e || typeof e.t !== "number") continue;
+            const mine = all[k];
+            if (!mine || e.t > mine.t) {
+                all[k] = { v: e.v ?? null, t: e.t };
+                changed = true;
+            }
+        }
+        if (changed) saveEntries();
+        return changed;
+    };
+
+    // Rebuild what the Goals and Workout tabs read, then tell them to redraw.
+    const applyToPage = () => {
+        const goals: Record<string, Record<string, unknown>> = {};
+        const sets: Record<string, boolean> = {};
+        for (const [k, e] of Object.entries(all)) {
+            if (k.startsWith("g:")) {
+                if (!e.v) continue;
+                const [, date, goal] = k.split(":");
+                (goals[date] ??= {})[goal] = e.v;
+            } else if (k.startsWith("w:") && e.v) {
+                sets[k.slice(2)] = true;
+            }
+        }
+        put(GOALS_KEY, JSON.stringify(goals));
+        put(WORKOUT_KEY, JSON.stringify(sets));
+        document.dispatchEvent(new CustomEvent("routine:remote"));
+    };
+
+    // UI
+    const dialog = document.getElementById("sync-dialog") as HTMLDialogElement | null;
+    const q = <T extends Element>(sel: string) => dialog?.querySelector<T>(sel) ?? null;
+    const offBox = q<HTMLElement>("[data-sync-off]");
+    const onBox = q<HTMLElement>("[data-sync-on]");
+    const codeEl = q<HTMLElement>("[data-sync-code]");
+    const statusEl = q<HTMLElement>("[data-sync-status]");
+    const errorEl = q<HTMLElement>("[data-sync-error]");
+    const input = q<HTMLInputElement>("[data-sync-input]");
+
+    let code = get(CODE_KEY);
+    let lastOk = 0;
+    let failed = false;
+
+    const ago = (t: number) => {
+        const s = Math.round((Date.now() - t) / 1000);
+        if (s < 60) return "just now";
+        const m = Math.round(s / 60);
+        if (m < 60) return `${m} min ago`;
+        return `${Math.round(m / 60)} h ago`;
+    };
+
+    const paintStatus = () => {
+        const text = !code ? "Sync off" : failed ? "Not synced, will retry" : lastOk ? `Synced ${ago(lastOk)}` : "Syncing";
+        if (statusEl) statusEl.textContent = text;
+        document.querySelectorAll<HTMLElement>("[data-sync-badge]").forEach((el) => {
+            el.dataset.state = !code ? "off" : failed ? "error" : "on";
+            el.setAttribute("aria-label", text);
+            el.title = text;
+        });
+        if (offBox) offBox.hidden = Boolean(code);
+        if (onBox) onBox.hidden = !code;
+        if (codeEl) codeEl.textContent = code ?? "";
+    };
+
+    const request = async (method: "GET" | "POST") => {
+        if (!code) return;
+        try {
+            const res = await fetch("/api/sync", {
+                method,
+                headers: { "x-sync-code": code, ...(method === "POST" ? { "content-type": "application/json" } : {}) },
+                body: method === "POST" ? JSON.stringify({ entries: all }) : undefined,
+                cache: "no-store",
+            });
+            if (!res.ok) throw new Error(String(res.status));
+            const data = (await res.json()) as { entries?: Entries };
+            if (merge(data.entries)) applyToPage();
+            lastOk = Date.now();
+            failed = false;
+        } catch {
+            failed = true;
+        }
+        paintStatus();
+    };
+
+    let pushTimer: number | undefined;
+    const schedulePush = () => {
+        window.clearTimeout(pushTimer);
+        pushTimer = window.setTimeout(() => request("POST"), 600);
+    };
+
+    // The tabs announce each change here.
+    document.addEventListener("routine:set", (event) => {
+        const changes = (event as CustomEvent<{ key: string; v: unknown }[]>).detail ?? [];
+        const now = Date.now();
+        changes.forEach((c, i) => (all[c.key] = { v: c.v, t: now + i }));
+        saveEntries();
+        if (code) schedulePush();
+    });
+
+    const makeCode = () => {
+        const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        const bytes = crypto.getRandomValues(new Uint8Array(20));
+        const raw = Array.from(bytes, (b) => chars[b % chars.length]).join("");
+        return raw.match(/.{5}/g)!.join("-");
+    };
+
+    const showError = (msg: string) => {
+        if (!errorEl) return;
+        errorEl.textContent = msg;
+        errorEl.hidden = !msg;
+    };
+
+    q("[data-sync-create]")?.addEventListener("click", async () => {
+        code = makeCode();
+        put(CODE_KEY, code);
+        showError("");
+        paintStatus();
+        await request("POST");
+    });
+
+    q("[data-sync-join]")?.addEventListener("click", async () => {
+        const typed = (input?.value ?? "").trim().toUpperCase().replace(/\s+/g, "");
+        if (!/^[A-Z0-9-]{16,64}$/.test(typed)) {
+            showError("That code doesn't look right. Copy it exactly from your other device.");
+            return;
+        }
+        code = typed;
+        put(CODE_KEY, code);
+        showError("");
+        paintStatus();
+        // Sending merges this device's ticks with the saved ones and returns everything.
+        await request("POST");
+    });
+
+    q("[data-sync-copy]")?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget as HTMLButtonElement;
+        try {
+            await navigator.clipboard.writeText(code ?? "");
+            btn.textContent = "Copied";
+        } catch {
+            btn.textContent = "Select the code above to copy it";
+        }
+        window.setTimeout(() => (btn.textContent = "Copy code"), 2000);
+    });
+
+    q("[data-sync-leave]")?.addEventListener("click", () => {
+        code = null;
+        drop(CODE_KEY);
+        lastOk = 0;
+        failed = false;
+        paintStatus();
+    });
+
+    q("[data-sync-close]")?.addEventListener("click", () => dialog?.close());
+    dialog?.addEventListener("click", (e) => {
+        if (e.target === dialog) dialog.close();
+    });
+    document.querySelectorAll("[data-sync-open]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+            paintStatus();
+            dialog?.showModal();
+        })
+    );
+
+    paintStatus();
+    if (code) request("POST");
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && code) request("POST");
+    });
+    window.setInterval(() => {
+        if (document.visibilityState === "visible" && code) request("POST");
+        paintStatus();
+    }, 60000);
+</script>

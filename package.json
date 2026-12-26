@@ -9,6 +9,7 @@
     "astro": "astro"
   },
   "dependencies": {
+    "@netlify/blobs": "^8.1.0",
     "astro": "^5.5.5",
     "sas": "^3.0.4",
     "sass": "^1.86.1"

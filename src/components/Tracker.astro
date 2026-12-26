@@ -137,6 +137,7 @@
                     if (on) progress[key] = true;
                     else delete progress[key];
                     write(progress);
+                    document.dispatchEvent(new CustomEvent("routine:set", { detail: [{ key: `w:${key}`, v: on }] }));
                     refreshLift(lift);
                     refreshDay(day);
                     const rest = Number(lift.dataset.rest ?? 0);
@@ -163,11 +164,15 @@
             }
             window.clearTimeout(armed);
             armed = undefined;
+            const cleared: { key: string; v: boolean }[] = [];
             day.querySelectorAll<HTMLButtonElement>("[data-set]").forEach((b) => {
+                const k = b.dataset.key ?? "";
+                if (progress[k]) cleared.push({ key: `w:${k}`, v: false });
                 b.setAttribute("aria-pressed", "false");
-                delete progress[b.dataset.key ?? ""];
+                delete progress[k];
             });
             write(progress);
+            if (cleared.length) document.dispatchEvent(new CustomEvent("routine:set", { detail: cleared }));
             day.querySelectorAll("[data-lift]").forEach(refreshLift);
             refreshDay(day);
             reset.textContent = original;
@@ -188,6 +193,18 @@
                 setActiveNav(null);
                 if (ready) writeOpen("");
             }
+        });
+    });
+
+    // Another device changed something: reload the ticks and redraw.
+    document.addEventListener("routine:remote", () => {
+        const fresh = readJSON();
+        Object.keys(progress).forEach((k) => delete progress[k]);
+        Object.assign(progress, fresh);
+        days.forEach((day) => {
+            day.querySelectorAll<HTMLButtonElement>("[data-set]").forEach((b) => b.setAttribute("aria-pressed", String(Boolean(progress[b.dataset.key ?? ""]))));
+            day.querySelectorAll("[data-lift]").forEach(refreshLift);
+            refreshDay(day);
         });
     });
 

@@ -4,8 +4,16 @@ import { goals } from "../data/goals";
 
 <section class="goals" aria-labelledby="goals-title">
     <header class="goals-top">
-        <p class="goals-date" data-goals-date>today</p>
-        <h1 class="page-title" id="goals-title">Daily goals</h1>
+        <div class="goals-title-row">
+            <div>
+                <p class="goals-date" data-goals-date>today</p>
+                <h1 class="page-title" id="goals-title">Daily goals</h1>
+            </div>
+            <button type="button" class="sync-btn" data-sync-open>
+                <span class="sync-dot" data-sync-badge data-state="off" aria-hidden="true"></span>
+                Sync
+            </button>
+        </div>
         <div class="goals-summary">
             <span class="goals-count" data-goals-count>0 of {goals.length} done</span>
             <div class="goals-bar" aria-hidden="true">
@@ -13,6 +21,24 @@ import { goals } from "../data/goals";
             </div>
         </div>
     </header>
+
+    <div class="goals-layout">
+    <aside class="goals-stats" aria-labelledby="stats-title">
+        <div class="stats-head">
+            <h2 id="stats-title">All time</h2>
+            <span class="stats-since" data-stats-since></span>
+        </div>
+        <p class="stats-total"><strong data-stats-total>0</strong> <span data-stats-total-label>goals completed</span></p>
+        <ul class="stats-list">
+            {goals.map((g) => (
+                <li class="stat" data-stat={g.key}>
+                    <span class="stat-name">{g.name}</span>
+                    <span class="stat-count" data-stat-count>0</span>
+                    <span class="stat-detail" data-stat-detail></span>
+                </li>
+            ))}
+        </ul>
+    </aside>
 
     <div class="goal-list">
         {goals.map((g) => (
@@ -47,6 +73,7 @@ import { goals } from "../data/goals";
             </article>
         ))}
     </div>
+    </div>
 </section>
 
 <script>
@@ -67,7 +94,11 @@ import { goals } from "../data/goals";
         } catch {}
     };
 
-    const log = read();
+    const log: Log = read();
+    const reload = () => {
+        Object.keys(log).forEach((k) => delete log[k]);
+        Object.assign(log, read());
+    };
     const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-goal]"));
     const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const shift = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -82,6 +113,52 @@ import { goals } from "../data/goals";
             d = shift(d, -1);
         }
         return n;
+    };
+
+    const fromKey = (k: string) => {
+        const [y, m, d] = k.split("-").map(Number);
+        return new Date(y, m - 1, d);
+    };
+
+    // All-time totals per goal, from every day ever logged.
+    const renderStats = () => {
+        const dates = Object.keys(log).filter((d) => Object.keys(log[d] ?? {}).length).sort();
+        let total = 0;
+        cards.forEach((card) => {
+            const key = card.dataset.goal ?? "";
+            let full = 0;
+            let min = 0;
+            let best = 0;
+            let run = 0;
+            let prev: Date | null = null;
+            for (const date of dates) {
+                const lv = log[date]?.[key];
+                if (!lv) continue;
+                if (lv === "full") full++;
+                else min++;
+                const d = fromKey(date);
+                run = prev && dayKey(shift(prev, 1)) === date ? run + 1 : 1;
+                best = Math.max(best, run);
+                prev = d;
+            }
+            total += full + min;
+            const row = document.querySelector(`[data-stat="${key}"]`);
+            if (!row) return;
+            const countEl = row.querySelector("[data-stat-count]");
+            const detailEl = row.querySelector("[data-stat-detail]");
+            if (countEl) countEl.textContent = String(full + min);
+            if (detailEl) {
+                const parts = [`${full} done`, `${min} minimum`];
+                if (best > 1) parts.push(`best streak ${best} days`);
+                detailEl.textContent = parts.join(" · ");
+            }
+        });
+        const totalEl = document.querySelector("[data-stats-total]");
+        if (totalEl) totalEl.textContent = String(total);
+        const label = document.querySelector("[data-stats-total-label]");
+        if (label) label.textContent = total === 1 ? "goal completed" : "goals completed";
+        const since = document.querySelector("[data-stats-since]");
+        if (since) since.textContent = dates.length ? `since ${fromKey(dates[0]).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : "";
     };
 
     const render = () => {
@@ -130,6 +207,8 @@ import { goals } from "../data/goals";
             });
         });
 
+        renderStats();
+
         const count = document.querySelector("[data-goals-count]");
         if (count) count.textContent = done === cards.length ? "All done today" : `${done} of ${cards.length} done`;
         document.querySelector(".goals")?.classList.toggle("all-done", done === cards.length);
@@ -145,6 +224,7 @@ import { goals } from "../data/goals";
                 else day[key] = level;
                 if (!Object.keys(day).length) delete log[today];
                 write(log);
+                document.dispatchEvent(new CustomEvent("routine:set", { detail: [{ key: `g:${today}:${key}`, v: day[key] ?? null }] }));
                 render();
                 try {
                     navigator.vibrate?.(15);
@@ -154,6 +234,11 @@ import { goals } from "../data/goals";
     });
 
     render();
+    // Another device changed something.
+    document.addEventListener("routine:remote", () => {
+        reload();
+        render();
+    });
     // Roll over to a new day when the app comes back after midnight.
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible" && dayKey(new Date()) !== today) render();

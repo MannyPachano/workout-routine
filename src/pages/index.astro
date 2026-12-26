@@ -3,6 +3,7 @@ import "../style.scss";
 import Lift from "../components/Lift.astro";
 import Tracker from "../components/Tracker.astro";
 import Goals from "../components/Goals.astro";
+import Sync from "../components/Sync.astro";
 import { days, daySets } from "../data/arnold";
 ---
 
@@ -74,6 +75,7 @@ import { days, daySets } from "../data/arnold";
     </nav>
 
     <Tracker />
+    <Sync />
 
     <script>
         // Bottom tabs: Workout and Goals. Each tab keeps its own scroll position.
