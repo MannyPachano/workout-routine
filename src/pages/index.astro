@@ -2,6 +2,7 @@
 import "../style.scss";
 import Lift from "../components/Lift.astro";
 import Tracker from "../components/Tracker.astro";
+import Goals from "../components/Goals.astro";
 import { days, daySets } from "../data/arnold";
 ---
 
@@ -17,6 +18,7 @@ import { days, daySets } from "../data/arnold";
 </head>
 <body>
     <main class="page" id="top" data-store="arnold-progress-v2" data-open="remember" data-open-key="arnold-open-day-v1">
+        <section class="tab" id="tab-workout" data-tab="workout">
         <h1 class="page-title">Arnold Schwarzenegger's routine</h1>
         <p class="page-intro">His prime routine as a 4-day split, one session a day: shoulders, arms, chest and back, then legs. Repeat the 4 days in order and take a rest day whenever you need one. The last day you opened reopens on its own.</p>
 
@@ -24,24 +26,6 @@ import { days, daySets } from "../data/arnold";
             <span class="day-nav-label">day</span>
             {days.map((d) => <a href={`#day-${d.key}`} data-nav={d.key}>{d.n}</a>)}
         </nav>
-
-        <details class="day guide">
-            <summary>
-                <h2 class="day-main">
-                    <span class="day-title">how to run this routine</span>
-                </h2>
-                <span class="chev" aria-hidden="true"></span>
-            </summary>
-            <ul class="guide-list">
-                <li><strong>Supersets:</strong> do both exercises back to back with no rest, then rest 60 sec. Finish every round of one superset before starting the next, and rest 2 to 3 min between supersets.</li>
-                <li><strong>Pyramids:</strong> add weight as the reps drop. The highlighted number is the target for the round you are on.</li>
-                <li><strong>Tempo:</strong> about 2 sec lowering and 1 to 2 sec lifting.</li>
-                <li><strong>Effort:</strong> take the last sets of each exercise close to failure, and add weight as you get stronger.</li>
-                <li><strong>Order:</strong> run day 1 to day 4, then start again at day 1. Take a rest day whenever you need one, and pick up at the next day in order.</li>
-                <li><strong>Tracking:</strong> tap a set or round when it is done. The rest timer starts on its own and buzzes when rest is over.</li>
-            </ul>
-            <p class="guide-note">36 to 44 working sets a day and 166 per 4-day cycle, for about 5 to 7 hours of training per cycle. Each day trains its muscles with Arnold's full volume, so expect long sessions. The routine is reconstructed from Arnold's published training, so rest times and session lengths are estimates.</p>
-        </details>
 
         {days.map((d) => (
             <details class="day" id={`day-${d.key}`} data-day={d.key}>
@@ -71,8 +55,60 @@ import { days, daySets } from "../data/arnold";
                 </div>
             </details>
         ))}
+        </section>
+
+        <section class="tab" id="tab-goals" data-tab="goals" hidden>
+            <Goals />
+        </section>
     </main>
 
+    <nav class="tabbar" aria-label="sections">
+        <button type="button" class="tabbar-btn" data-tab-btn="workout" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M6.5 6.5v11M17.5 6.5v11M21 9v6M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+            <span>Workout</span>
+        </button>
+        <button type="button" class="tabbar-btn" data-tab-btn="goals" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2" /><path d="M8.3 12.2l2.5 2.5 4.9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span>Goals</span>
+        </button>
+    </nav>
+
     <Tracker />
+
+    <script>
+        // Bottom tabs: Workout and Goals. Each tab keeps its own scroll position.
+        const TAB_KEY = "routine-tab-v1";
+        const tabs = Array.from(document.querySelectorAll<HTMLElement>("[data-tab]"));
+        const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tab-btn]"));
+        const scrollPos: Record<string, number> = {};
+        let current = "workout";
+
+        const show = (name: string, restore = true) => {
+            if (!tabs.some((t) => t.dataset.tab === name)) name = "workout";
+            scrollPos[current] = window.scrollY;
+            current = name;
+            tabs.forEach((t) => (t.hidden = t.dataset.tab !== name));
+            buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tabBtn === name)));
+            document.body.dataset.view = name;
+            window.scrollTo({ top: restore ? scrollPos[name] ?? 0 : 0 });
+            try {
+                localStorage.setItem(TAB_KEY, name);
+            } catch {}
+        };
+
+        buttons.forEach((b) =>
+            b.addEventListener("click", () => {
+                const name = b.dataset.tabBtn ?? "workout";
+                if (name === current) window.scrollTo({ top: 0, behavior: "smooth" });
+                else show(name);
+            })
+        );
+
+        let saved: string | null = null;
+        try {
+            saved = localStorage.getItem(TAB_KEY);
+        } catch {}
+        show(saved ?? "workout", false);
+    </script>
 </body>
 </html>

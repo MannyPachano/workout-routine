@@ -1,0 +1,161 @@
+---
+import { goals } from "../data/goals";
+---
+
+<section class="goals" aria-labelledby="goals-title">
+    <header class="goals-top">
+        <p class="goals-date" data-goals-date>today</p>
+        <h1 class="page-title" id="goals-title">Daily goals</h1>
+        <div class="goals-summary">
+            <span class="goals-count" data-goals-count>0 of {goals.length} done</span>
+            <div class="goals-bar" aria-hidden="true">
+                {goals.map((g) => <span data-bar={g.key}></span>)}
+            </div>
+        </div>
+    </header>
+
+    <div class="goal-list">
+        {goals.map((g) => (
+            <article class="goal" data-goal={g.key}>
+                <div class="goal-head">
+                    <h2 class="goal-name">{g.name}</h2>
+                    <span class="goal-streak" data-streak></span>
+                </div>
+                {g.when && <p class="goal-when">{g.when}</p>}
+                {g.steps && (
+                    <ul class="goal-steps">
+                        {g.steps.map((s) => <li>{s}</li>)}
+                    </ul>
+                )}
+                {g.phases?.map((p) => (
+                    <p class="goal-phase" data-from={p.from} data-to={p.to} hidden>
+                        <span>Focus this quarter</span> {p.text}
+                    </p>
+                ))}
+                {g.note && <p class="goal-note">{g.note}</p>}
+                <div class="goal-actions">
+                    <button type="button" class="goal-btn" data-level="full" aria-pressed="false">
+                        <span class="goal-btn-label">Done</span>
+                        <span class="goal-btn-value">{g.target}</span>
+                    </button>
+                    <button type="button" class="goal-btn goal-btn-min" data-level="min" aria-pressed="false">
+                        <span class="goal-btn-label">Minimum</span>
+                        <span class="goal-btn-value">{g.minimum}</span>
+                    </button>
+                </div>
+                <div class="goal-week" data-week aria-label="last 7 days"></div>
+            </article>
+        ))}
+    </div>
+</section>
+
+<script>
+    const KEY = "goals-v1";
+    type Level = "full" | "min";
+    type Log = Record<string, Record<string, Level>>;
+
+    const read = (): Log => {
+        try {
+            return JSON.parse(localStorage.getItem(KEY) ?? "{}");
+        } catch {
+            return {};
+        }
+    };
+    const write = (log: Log) => {
+        try {
+            localStorage.setItem(KEY, JSON.stringify(log));
+        } catch {}
+    };
+
+    const log = read();
+    const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-goal]"));
+    const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const shift = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    let today = dayKey(new Date());
+
+    const streak = (goal: string) => {
+        let d = new Date();
+        if (!log[dayKey(d)]?.[goal]) d = shift(d, -1);
+        let n = 0;
+        while (log[dayKey(d)]?.[goal]) {
+            n++;
+            d = shift(d, -1);
+        }
+        return n;
+    };
+
+    const render = () => {
+        const now = new Date();
+        today = dayKey(now);
+        const todayLog = log[today] ?? {};
+        const dateEl = document.querySelector("[data-goals-date]");
+        if (dateEl) dateEl.textContent = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+        let done = 0;
+        cards.forEach((card) => {
+            const key = card.dataset.goal ?? "";
+            const level = todayLog[key];
+            if (level) done++;
+            card.dataset.state = level ?? "none";
+            card.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.level === level)));
+            document.querySelector<HTMLElement>(`[data-bar="${key}"]`)?.setAttribute("data-state", level ?? "none");
+
+            const s = streak(key);
+            const streakEl = card.querySelector("[data-streak]");
+            if (streakEl) streakEl.textContent = s > 0 ? `${s}-day streak` : "";
+
+            const week = card.querySelector("[data-week]");
+            if (week) {
+                week.innerHTML = "";
+                for (let i = 6; i >= 0; i--) {
+                    const d = shift(now, -i);
+                    const lv = log[dayKey(d)]?.[key];
+                    const cell = document.createElement("span");
+                    cell.className = "wk";
+                    cell.dataset.state = lv ?? "none";
+                    if (i === 0) cell.classList.add("wk-today");
+                    cell.innerHTML = `<i></i><b>${d.toLocaleDateString("en-US", { weekday: "narrow" })}</b>`;
+                    cell.title = `${d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}: ${lv === "full" ? "done" : lv === "min" ? "minimum" : "not done"}`;
+                    week.appendChild(cell);
+                }
+            }
+
+            const month = now.getMonth() + 1;
+            const year = now.getFullYear();
+            card.querySelectorAll<HTMLElement>(".goal-phase").forEach((p) => {
+                const from = Number(p.dataset.from);
+                const to = Number(p.dataset.to);
+                // Before 2027 starts, show the first quarter's focus.
+                p.hidden = year < 2027 ? from !== 1 : !(month >= from && month <= to);
+            });
+        });
+
+        const count = document.querySelector("[data-goals-count]");
+        if (count) count.textContent = done === cards.length ? "All done today" : `${done} of ${cards.length} done`;
+        document.querySelector(".goals")?.classList.toggle("all-done", done === cards.length);
+    };
+
+    cards.forEach((card) => {
+        card.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const key = card.dataset.goal ?? "";
+                const level = btn.dataset.level as Level;
+                const day = (log[today] ??= {});
+                if (day[key] === level) delete day[key];
+                else day[key] = level;
+                if (!Object.keys(day).length) delete log[today];
+                write(log);
+                render();
+                try {
+                    navigator.vibrate?.(15);
+                } catch {}
+            });
+        });
+    });
+
+    render();
+    // Roll over to a new day when the app comes back after midnight.
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && dayKey(new Date()) !== today) render();
+    });
+</script>
