@@ -24,21 +24,12 @@ export const goals: Goal[] = [
         name: "Guitar",
         target: "20 min",
         minimum: "5 min",
-        steps: ["5 min technique", "10 min new material", "5 min songs you know"],
-        note: "Record yourself playing once a month.",
     },
     {
         key: "hermetics",
         name: "Hermetics",
         target: "20 min",
         minimum: "5 min",
-        note: "Write the exercises, experiences and progress in your journal. Move on only when you meet the exercise's mastery criteria.",
-        phases: [
-            { from: 1, to: 3, text: "Thought observation and self-analysis" },
-            { from: 4, to: 6, text: "Concentration and character development" },
-            { from: 7, to: 9, text: "Sensory visualization exercises" },
-            { from: 10, to: 12, text: "Consolidation and further progression" },
-        ],
     },
     {
         key: "thai",
