@@ -24,7 +24,8 @@ export default async (req) => {
     const code = (req.headers.get("x-sync-code") ?? "").trim().toUpperCase();
     if (!/^[A-Z0-9-]{16,64}$/.test(code)) return json({ error: "missing or invalid sync code" }, 400);
 
-    const store = getStore("routine-sync");
+    // Strong consistency so a read right after a save sees it, and merges never use stale data.
+    const store = getStore({ name: "routine-sync", consistency: "strong" });
     const id = await hash(code);
     const saved = (await store.get(id, { type: "json" })) ?? { entries: {} };
 
