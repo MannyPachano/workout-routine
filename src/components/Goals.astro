@@ -4,9 +4,18 @@ import { goals } from "../data/goals";
 
 <section class="goals" aria-labelledby="goals-title">
     <header class="goals-top">
+        <div class="goals-daynav">
+            <button type="button" class="daynav-btn" data-goals-prev aria-label="Previous day">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <p class="goals-date" data-goals-date>today</p>
+            <button type="button" class="daynav-btn" data-goals-next aria-label="Next day">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <button type="button" class="daynav-today" data-goals-today hidden>Today</button>
+        </div>
         <div class="goals-title-row">
             <div>
-                <p class="goals-date" data-goals-date>today</p>
                 <h1 class="page-title" id="goals-title">Daily goals</h1>
             </div>
             <button type="button" class="sync-btn" data-sync-open>
@@ -102,10 +111,16 @@ import { goals } from "../data/goals";
     const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-goal]"));
     const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const shift = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-    let today = dayKey(new Date());
+    // A goals day runs from 4 AM to 4 AM, so late-night practice counts for the night before.
+    const DAY_START_HOUR = 4;
+    const MAX_BACK = 30;
+    const goalsNow = () => new Date(Date.now() - DAY_START_HOUR * 3600 * 1000);
+    let today = dayKey(goalsNow());
+    // How many days back from today you are viewing and logging (0 = today).
+    let viewBack = 0;
 
     const streak = (goal: string) => {
-        let d = new Date();
+        let d = goalsNow();
         if (!log[dayKey(d)]?.[goal]) d = shift(d, -1);
         let n = 0;
         while (log[dayKey(d)]?.[goal]) {
@@ -161,12 +176,26 @@ import { goals } from "../data/goals";
         if (since) since.textContent = dates.length ? `since ${fromKey(dates[0]).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : "";
     };
 
+    let viewed = today;
+
     const render = () => {
-        const now = new Date();
+        const now = goalsNow();
         today = dayKey(now);
-        const todayLog = log[today] ?? {};
+        const viewedDate = shift(now, -viewBack);
+        viewed = dayKey(viewedDate);
+        const todayLog = log[viewed] ?? {};
         const dateEl = document.querySelector("[data-goals-date]");
-        if (dateEl) dateEl.textContent = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+        if (dateEl) {
+            const label = viewedDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+            dateEl.textContent = viewBack === 0 ? `Today · ${label}` : viewBack === 1 ? `Yesterday · ${label}` : label;
+        }
+        document.querySelector(".goals")?.classList.toggle("viewing-past", viewBack > 0);
+        const nextBtn = document.querySelector<HTMLButtonElement>("[data-goals-next]");
+        const prevBtn = document.querySelector<HTMLButtonElement>("[data-goals-prev]");
+        const todayBtn = document.querySelector<HTMLButtonElement>("[data-goals-today]");
+        if (nextBtn) nextBtn.disabled = viewBack === 0;
+        if (prevBtn) prevBtn.disabled = viewBack >= MAX_BACK;
+        if (todayBtn) todayBtn.hidden = viewBack === 0;
 
         let done = 0;
         cards.forEach((card) => {
@@ -187,10 +216,13 @@ import { goals } from "../data/goals";
                 for (let i = 6; i >= 0; i--) {
                     const d = shift(now, -i);
                     const lv = log[dayKey(d)]?.[key];
-                    const cell = document.createElement("span");
+                    const cell = document.createElement("button");
+                    cell.type = "button";
                     cell.className = "wk";
                     cell.dataset.state = lv ?? "none";
+                    cell.dataset.back = String(i);
                     if (i === 0) cell.classList.add("wk-today");
+                    if (i === viewBack) cell.classList.add("wk-viewed");
                     cell.innerHTML = `<i></i><b>${d.toLocaleDateString("en-US", { weekday: "narrow" })}</b>`;
                     cell.title = `${d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}: ${lv === "full" ? "done" : lv === "min" ? "minimum" : "not done"}`;
                     week.appendChild(cell);
@@ -210,7 +242,7 @@ import { goals } from "../data/goals";
         renderStats();
 
         const count = document.querySelector("[data-goals-count]");
-        if (count) count.textContent = done === cards.length ? "All done today" : `${done} of ${cards.length} done`;
+        if (count) count.textContent = done === cards.length ? (viewBack === 0 ? "All done today" : "All done") : `${done} of ${cards.length} done`;
         document.querySelector(".goals")?.classList.toggle("all-done", done === cards.length);
     };
 
@@ -219,12 +251,13 @@ import { goals } from "../data/goals";
             btn.addEventListener("click", () => {
                 const key = card.dataset.goal ?? "";
                 const level = btn.dataset.level as Level;
-                const day = (log[today] ??= {});
+                const date = viewed;
+                const day = (log[date] ??= {});
                 if (day[key] === level) delete day[key];
                 else day[key] = level;
-                if (!Object.keys(day).length) delete log[today];
+                if (!Object.keys(day).length) delete log[date];
                 write(log);
-                document.dispatchEvent(new CustomEvent("routine:set", { detail: [{ key: `g:${today}:${key}`, v: day[key] ?? null }] }));
+                document.dispatchEvent(new CustomEvent("routine:set", { detail: [{ key: `g:${date}:${key}`, v: day[key] ?? null }] }));
                 render();
                 try {
                     navigator.vibrate?.(15);
@@ -233,14 +266,30 @@ import { goals } from "../data/goals";
         });
     });
 
+    // Pick the day to view and log: arrows, "Back to today", or a dot in any card's week.
+    const go = (back: number) => {
+        viewBack = Math.max(0, Math.min(MAX_BACK, back));
+        render();
+    };
+    document.querySelector("[data-goals-prev]")?.addEventListener("click", () => go(viewBack + 1));
+    document.querySelector("[data-goals-next]")?.addEventListener("click", () => go(viewBack - 1));
+    document.querySelector("[data-goals-today]")?.addEventListener("click", () => go(0));
+    document.querySelector(".goal-list")?.addEventListener("click", (e) => {
+        const cell = (e.target as Element).closest<HTMLElement>(".wk");
+        if (cell?.dataset.back) go(Number(cell.dataset.back));
+    });
+
     render();
     // Another device changed something.
     document.addEventListener("routine:remote", () => {
         reload();
         render();
     });
-    // Roll over to a new day when the app comes back after midnight.
+    // Roll over to a new day when the app comes back after 4 AM.
     document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && dayKey(new Date()) !== today) render();
+        if (document.visibilityState === "visible" && dayKey(goalsNow()) !== today) {
+            viewBack = 0;
+            render();
+        }
     });
 </script>

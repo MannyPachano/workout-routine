@@ -1348,3 +1348,79 @@ body.timing {
         display: none;
     }
 }
+
+// Goals: pick which day you're logging
+.goals-daynav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 0 0;
+
+    .goals-date {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+.daynav-btn {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--text);
+    cursor: pointer;
+
+    svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+}
+
+.daynav-today {
+    min-height: 32px;
+    margin-left: 4px;
+    padding: 0 12px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.goals.viewing-past .goals-date {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.goal-week .wk {
+    padding: 4px 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+
+    &.wk-viewed {
+        background: var(--accent-soft);
+    }
+}
