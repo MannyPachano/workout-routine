@@ -18,10 +18,10 @@ import { goals } from "../data/goals";
             <div>
                 <h1 class="page-title" id="goals-title">Daily goals</h1>
             </div>
-            <button type="button" class="sync-btn" data-sync-open>
-                <span class="sync-dot" data-sync-badge data-state="off" aria-hidden="true"></span>
-                Sync
-            </button>
+            <span class="sync-pill" data-sync-badge data-state="off" role="status">
+                <span class="sync-dot" aria-hidden="true"></span>
+                <span data-sync-label>Syncing</span>
+            </span>
         </div>
         <div class="goals-summary">
             <span class="goals-count" data-goals-count>0 of {goals.length} done</span>
