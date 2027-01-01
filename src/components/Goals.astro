@@ -1,8 +1,8 @@
 ---
-import { goals, dailyGoals } from "../data/goals";
+import { goals, dailyGoals, holidays } from "../data/goals";
 ---
 
-<section class="goals" aria-labelledby="goals-title">
+<section class="goals" aria-labelledby="goals-title" data-holidays={JSON.stringify(holidays)}>
     <header class="goals-top">
         <div class="goals-daynav">
             <button type="button" class="daynav-btn" data-goals-prev aria-label="Previous day">
@@ -51,7 +51,7 @@ import { goals, dailyGoals } from "../data/goals";
 
     <div class="goal-list">
         {goals.map((g) => (
-            <article class="goal" data-goal={g.key} data-kind={g.kind} data-per-week={g.perWeek} data-min-week={g.minPerWeek ?? g.perWeek} data-per-day={g.perDay} data-min-day={g.minPerDay ?? g.perDay}>
+            <article class="goal" data-goal={g.key} data-kind={g.kind} data-per-week={g.perWeek} data-min-week={g.minPerWeek ?? g.perWeek} data-per-day={g.perDay} data-min-day={g.minPerDay ?? g.perDay} data-skip-off={g.skipDaysOff ? "" : undefined}>
                 <div class="goal-head">
                     <h2 class="goal-name">{g.name}</h2>
                     <span class="goal-streak" data-streak></span>
@@ -146,6 +146,14 @@ import { goals, dailyGoals } from "../data/goals";
     // Weeks run Monday to Sunday.
     const weekStart = (d: Date) => shift(d, -((d.getDay() + 6) % 7));
     const short = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", opts);
+    const holidays: Record<string, string> = JSON.parse(document.querySelector<HTMLElement>(".goals")?.dataset.holidays ?? "{}");
+    // Weekends and US federal holidays, for goals that skip days off.
+    const dayOff = (d: Date) => {
+        const w = d.getDay();
+        if (w === 0 || w === 6) return "Weekend";
+        return holidays[dayKey(d)] ?? "";
+    };
+    const skips = (card: HTMLElement) => card.hasAttribute("data-skip-off");
 
     // A goals day runs from 4 AM to 4 AM, so late-night practice counts for the night before.
     const DAY_START_HOUR = 4;
@@ -183,11 +191,15 @@ import { goals, dailyGoals } from "../data/goals";
         }
         if (card.dataset.kind === "count") {
             const min = Number(card.dataset.minDay ?? 1);
+            const skip = skips(card);
             let d = goalsNow();
             if (sessions(goal, dayKey(d)) < min) d = shift(d, -1);
             let n = 0;
-            while (sessions(goal, dayKey(d)) >= min && n < 3650) {
-                n++;
+            // Days off are passed over: calls made on them count, missing them doesn't break the streak.
+            for (let guard = 0; guard < 3650; guard++) {
+                const hit = sessions(goal, dayKey(d)) >= min;
+                if (hit) n++;
+                else if (!(skip && dayOff(d))) break;
                 d = shift(d, -1);
             }
             return n > 0 ? `${n}-day streak` : "";
@@ -315,6 +327,8 @@ import { goals, dailyGoals } from "../data/goals";
         if (todayBtn) todayBtn.hidden = viewBack === 0;
 
         let done = 0;
+        // Goals on a day off that weren't done drop out of the day's count.
+        let offCount = 0;
         cards.forEach((card) => {
             const key = card.dataset.goal ?? "";
             const streakEl = card.querySelector("[data-streak]");
@@ -371,8 +385,10 @@ import { goals, dailyGoals } from "../data/goals";
                 const ideal = Number(card.dataset.perDay ?? 1);
                 const minimum = Number(card.dataset.minDay ?? ideal);
                 const n = sessions(key, viewed);
-                const state = n >= ideal ? "full" : n >= minimum ? "min" : "none";
+                const off = skips(card) ? dayOff(viewedDate) : "";
+                const state = n >= ideal ? "full" : n >= minimum ? "min" : off ? "off" : "none";
                 if (n >= minimum) done++;
+                else if (off) offCount++;
                 card.dataset.state = state;
                 document.querySelector<HTMLElement>(`[data-bar="${key}"]`)?.setAttribute("data-state", state);
                 const countEl = card.querySelector("[data-weekly-count]");
@@ -381,7 +397,9 @@ import { goals, dailyGoals } from "../data/goals";
                 const dayName = viewBack === 0 ? "today" : viewBack === 1 ? "yesterday" : `on ${short(viewedDate, { weekday: "short" })}`;
                 if (labelEl) labelEl.textContent = `calls ${dayName}`;
                 const statusEl = card.querySelector("[data-weekly-status]");
-                if (statusEl) statusEl.textContent = n >= ideal ? "Ideal reached" : n >= minimum ? `Minimum reached · ${ideal - n} more for the ideal` : `Minimum ${minimum} · ${minimum - n} more to go`;
+                if (statusEl)
+                    statusEl.textContent =
+                        n >= ideal ? "Ideal reached" : n >= minimum ? `Minimum reached · ${ideal - n} more for the ideal` : off ? `Day off (${off}) · calls still count` : `Minimum ${minimum} · ${minimum - n} more to go`;
                 const minus = card.querySelector<HTMLButtonElement>('[data-step="-1"]');
                 if (minus) minus.disabled = n === 0;
 
@@ -393,6 +411,7 @@ import { goals, dailyGoals } from "../data/goals";
                         const v = sessions(key, dayKey(d));
                         const cell = dotCell(d, i);
                         cell.dataset.state = v >= ideal ? "full" : v >= minimum ? "min" : "none";
+                        if (skips(card) && dayOff(d) && v < minimum) cell.classList.add("wk-off");
                         cell.innerHTML = `<i></i><b>${short(d, { weekday: "narrow" })}</b>`;
                         cell.title = `${short(d, { weekday: "short", month: "short", day: "numeric" })}: ${v} calls`;
                         week.appendChild(cell);
@@ -426,8 +445,9 @@ import { goals, dailyGoals } from "../data/goals";
         renderStats();
 
         const count = document.querySelector("[data-goals-count]");
-        const all = done === dailyCards.length;
-        if (count) count.textContent = all ? (viewBack === 0 ? "All done today" : "All done") : `${done} of ${dailyCards.length} done`;
+        const due = dailyCards.length - offCount;
+        const all = done >= due;
+        if (count) count.textContent = all ? (viewBack === 0 ? "All done today" : "All done") : `${done} of ${due} done`;
         document.querySelector(".goals")?.classList.toggle("all-done", all);
     };
 

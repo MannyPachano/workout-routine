@@ -34,7 +34,7 @@ const calvesAndAbs: Section[] = [
         label: "abs",
         blocks: [
             st("Reverse Crunches", times(4, "25"), 30, "30 sec"),
-            st("Seated Torso Twists", ["100/side"], 30, "30 sec"),
+            st("Russian Twists", ["100/side"], 30, "30 sec"),
             st("Vertical Bench Crunches", times(4, "25"), 30, "30 sec"),
         ],
     },
@@ -59,6 +59,10 @@ export const days: Day[] = [
                 ],
             },
             ...calvesAndAbs,
+            {
+                label: "finisher",
+                blocks: [st("Knuckle Push-Ups", ["10"], 0, "")],
+            },
         ],
     },
     {
@@ -82,6 +86,10 @@ export const days: Day[] = [
                     st("Barbell Wrist Curls", times(5, "10"), 45, "45 sec"),
                     st("Reverse Wrist Curls", times(3, "10"), 45, "45 sec"),
                 ],
+            },
+            {
+                label: "finisher",
+                blocks: [st("Knuckle Push-Ups", ["10"], 0, "")],
             },
         ],
     },
@@ -107,6 +115,10 @@ export const days: Day[] = [
                 ],
             },
             ...calvesAndAbs,
+            {
+                label: "finisher",
+                blocks: [st("Knuckle Push-Ups", ["10"], 0, "")],
+            },
         ],
     },
     {
@@ -136,10 +148,14 @@ export const days: Day[] = [
                 label: "abs",
                 blocks: [
                     st("Crunches", times(3, "25"), 30, "30 sec"),
-                    st("Bent-Over Torso Twists", ["100/side"], 30, "30 sec"),
+                    { kind: "straight", name: "Reverse Russian Twists", reps: ["100/side"], rest: 30, restLabel: "30 sec", note: "on the hyperextension machine" },
                     st("Machine Crunches", times(3, "25"), 30, "30 sec"),
                     st("Crunches", ["50"], 0, ""),
                 ],
+            },
+            {
+                label: "finisher",
+                blocks: [st("Knuckle Push-Ups", ["10"], 0, "")],
             },
         ],
     },
