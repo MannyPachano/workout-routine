@@ -51,7 +51,7 @@ import { goals, dailyGoals } from "../data/goals";
 
     <div class="goal-list">
         {goals.map((g) => (
-            <article class="goal" data-goal={g.key} data-kind={g.kind} data-per-week={g.perWeek}>
+            <article class="goal" data-goal={g.key} data-kind={g.kind} data-per-week={g.perWeek} data-min-week={g.minPerWeek ?? g.perWeek} data-per-day={g.perDay} data-min-day={g.minPerDay ?? g.perDay}>
                 <div class="goal-head">
                     <h2 class="goal-name">{g.name}</h2>
                     <span class="goal-streak" data-streak></span>
@@ -69,12 +69,29 @@ import { goals, dailyGoals } from "../data/goals";
                             </button>
                         )}
                     </div>
+                ) : g.kind === "count" ? (
+                    <>
+                        <div class="goal-weekly">
+                            <span class="weekly-count" data-weekly-count>0 of {g.perDay}</span>
+                            <span class="weekly-label" data-weekly-label>{g.unit} today</span>
+                        </div>
+                        <p class="weekly-status" data-weekly-status></p>
+                        <div class="goal-actions goal-actions-tally">
+                            <button type="button" class="goal-btn goal-btn-step" data-step="-1" aria-label="Remove one">
+                                <span class="goal-btn-value">−1</span>
+                            </button>
+                            <button type="button" class="goal-btn goal-btn-add" data-step="1"><span class="goal-btn-value">+1</span></button>
+                            <button type="button" class="goal-btn goal-btn-add" data-step="5"><span class="goal-btn-value">+5</span></button>
+                            <button type="button" class="goal-btn goal-btn-add" data-step="10"><span class="goal-btn-value">+10</span></button>
+                        </div>
+                    </>
                 ) : (
                     <>
                         <div class="goal-weekly">
                             <span class="weekly-count" data-weekly-count>0 of {g.perWeek}</span>
                             <span class="weekly-label" data-weekly-label>sessions this week</span>
                         </div>
+                        <p class="weekly-status" data-weekly-status></p>
                         <div class="goal-actions goal-actions-counter">
                             <button type="button" class="goal-btn goal-btn-step" data-step="-1" aria-label="Remove a session">
                                 <span class="goal-btn-value">−</span>
@@ -119,7 +136,7 @@ import { goals, dailyGoals } from "../data/goals";
         Object.assign(log, read());
     };
     const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-goal]"));
-    const dailyCards = cards.filter((c) => c.dataset.kind === "daily");
+    const dailyCards = cards.filter((c) => c.dataset.kind !== "weekly");
     const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const shift = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
     const fromKey = (k: string) => {
@@ -153,7 +170,8 @@ import { goals, dailyGoals } from "../data/goals";
     const streak = (card: HTMLElement) => {
         const goal = card.dataset.goal ?? "";
         if (card.dataset.kind === "weekly") {
-            const target = Number(card.dataset.perWeek ?? 1);
+            // A week counts toward the streak once it reaches the minimum.
+            const target = Number(card.dataset.minWeek ?? card.dataset.perWeek ?? 1);
             let start = weekStart(goalsNow());
             if (weekTotal(goal, start) < target) start = shift(start, -7);
             let n = 0;
@@ -162,6 +180,17 @@ import { goals, dailyGoals } from "../data/goals";
                 start = shift(start, -7);
             }
             return n > 0 ? `${n}-week streak` : "";
+        }
+        if (card.dataset.kind === "count") {
+            const min = Number(card.dataset.minDay ?? 1);
+            let d = goalsNow();
+            if (sessions(goal, dayKey(d)) < min) d = shift(d, -1);
+            let n = 0;
+            while (sessions(goal, dayKey(d)) >= min && n < 3650) {
+                n++;
+                d = shift(d, -1);
+            }
+            return n > 0 ? `${n}-day streak` : "";
         }
         let d = goalsNow();
         if (!log[dayKey(d)]?.[goal]) d = shift(d, -1);
@@ -184,7 +213,8 @@ import { goals, dailyGoals } from "../data/goals";
             const detailEl = row?.querySelector("[data-stat-detail]");
 
             if (card.dataset.kind === "weekly") {
-                const target = Number(card.dataset.perWeek ?? 1);
+                const ideal = Number(card.dataset.perWeek ?? 1);
+                const minimum = Number(card.dataset.minWeek ?? ideal);
                 let count = 0;
                 const weeks = new Map<string, number>();
                 for (const date of dates) {
@@ -194,10 +224,31 @@ import { goals, dailyGoals } from "../data/goals";
                     const wk = dayKey(weekStart(fromKey(date)));
                     weeks.set(wk, (weeks.get(wk) ?? 0) + n);
                 }
-                const hit = [...weeks.values()].filter((n) => n >= target).length;
+                const weeksText = (n: number) => (n === 1 ? "1 week" : `${n} weeks`);
+                const idealHit = [...weeks.values()].filter((n) => n >= ideal).length;
+                const minHit = [...weeks.values()].filter((n) => n >= minimum).length;
                 total += count;
                 if (countEl) countEl.textContent = String(count);
-                if (detailEl) detailEl.textContent = `${count === 1 ? "1 session" : `${count} sessions`} · target hit ${hit === 1 ? "1 week" : `${hit} weeks`}`;
+                if (detailEl) detailEl.textContent = `${count === 1 ? "1 session" : `${count} sessions`} · ideal hit ${weeksText(idealHit)} · minimum hit ${weeksText(minHit)}`;
+                return;
+            }
+
+            if (card.dataset.kind === "count") {
+                const ideal = Number(card.dataset.perDay ?? 1);
+                const minimum = Number(card.dataset.minDay ?? ideal);
+                let count = 0;
+                let idealDays = 0;
+                let minDays = 0;
+                for (const date of dates) {
+                    const n = sessions(key, date);
+                    count += n;
+                    if (n >= ideal) idealDays++;
+                    if (n >= minimum) minDays++;
+                }
+                // Toward the all-time total, a day counts once it reaches the minimum.
+                total += minDays;
+                if (countEl) countEl.textContent = count.toLocaleString("en-US");
+                if (detailEl) detailEl.textContent = `ideal hit ${idealDays === 1 ? "1 day" : `${idealDays} days`} · minimum hit ${minDays === 1 ? "1 day" : `${minDays} days`}`;
                 return;
             }
 
@@ -271,16 +322,23 @@ import { goals, dailyGoals } from "../data/goals";
             const week = card.querySelector("[data-week]");
 
             if (card.dataset.kind === "weekly") {
-                const target = Number(card.dataset.perWeek ?? 1);
+                const ideal = Number(card.dataset.perWeek ?? 1);
+                const minimum = Number(card.dataset.minWeek ?? ideal);
                 const start = weekStart(viewedDate);
                 const count = weekTotal(key, start);
                 const onDay = sessions(key, viewed);
                 const isThisWeek = dayKey(start) === dayKey(weekStart(now));
-                card.dataset.state = count >= target ? "full" : count > 0 ? "min" : "none";
+                card.dataset.state = count >= ideal ? "full" : count >= minimum ? "min" : "none";
                 const countEl = card.querySelector("[data-weekly-count]");
-                if (countEl) countEl.textContent = `${count} of ${target}`;
+                if (countEl) countEl.textContent = `${count} of ${ideal}`;
                 const labelEl = card.querySelector("[data-weekly-label]");
                 if (labelEl) labelEl.textContent = isThisWeek ? "sessions this week" : `sessions the week of ${short(start, { month: "short", day: "numeric" })}`;
+                const statusEl = card.querySelector("[data-weekly-status]");
+                if (statusEl) {
+                    const left = minimum - count;
+                    statusEl.textContent =
+                        count >= ideal ? "Ideal reached" : count >= minimum ? `Minimum reached · ${ideal - count} more for the ideal` : `Minimum ${minimum} · ${left} more to go`;
+                }
                 const dayEl = card.querySelector("[data-day-sessions]");
                 const dayName = viewBack === 0 ? "today" : viewBack === 1 ? "yesterday" : short(viewedDate, { weekday: "short" });
                 if (dayEl) dayEl.textContent = onDay === 0 ? `None logged ${dayName}` : `${onDay} logged ${dayName}`;
@@ -303,6 +361,40 @@ import { goals, dailyGoals } from "../data/goals";
                         }
                         cell.innerHTML = `<i>${n > 1 ? n : ""}</i><b>${short(d, { weekday: "narrow" })}</b>`;
                         cell.title = `${short(d, { weekday: "short", month: "short", day: "numeric" })}: ${n === 1 ? "1 session" : `${n} sessions`}`;
+                        week.appendChild(cell);
+                    }
+                }
+                return;
+            }
+
+            if (card.dataset.kind === "count") {
+                const ideal = Number(card.dataset.perDay ?? 1);
+                const minimum = Number(card.dataset.minDay ?? ideal);
+                const n = sessions(key, viewed);
+                const state = n >= ideal ? "full" : n >= minimum ? "min" : "none";
+                if (n >= minimum) done++;
+                card.dataset.state = state;
+                document.querySelector<HTMLElement>(`[data-bar="${key}"]`)?.setAttribute("data-state", state);
+                const countEl = card.querySelector("[data-weekly-count]");
+                if (countEl) countEl.textContent = `${n} of ${ideal}`;
+                const labelEl = card.querySelector("[data-weekly-label]");
+                const dayName = viewBack === 0 ? "today" : viewBack === 1 ? "yesterday" : `on ${short(viewedDate, { weekday: "short" })}`;
+                if (labelEl) labelEl.textContent = `calls ${dayName}`;
+                const statusEl = card.querySelector("[data-weekly-status]");
+                if (statusEl) statusEl.textContent = n >= ideal ? "Ideal reached" : n >= minimum ? `Minimum reached · ${ideal - n} more for the ideal` : `Minimum ${minimum} · ${minimum - n} more to go`;
+                const minus = card.querySelector<HTMLButtonElement>('[data-step="-1"]');
+                if (minus) minus.disabled = n === 0;
+
+                // The last 7 days, with each day's count.
+                if (week) {
+                    week.innerHTML = "";
+                    for (let i = 6; i >= 0; i--) {
+                        const d = shift(now, -i);
+                        const v = sessions(key, dayKey(d));
+                        const cell = dotCell(d, i);
+                        cell.dataset.state = v >= ideal ? "full" : v >= minimum ? "min" : "none";
+                        cell.innerHTML = `<i></i><b>${short(d, { weekday: "narrow" })}</b>`;
+                        cell.title = `${short(d, { weekday: "short", month: "short", day: "numeric" })}: ${v} calls`;
                         week.appendChild(cell);
                     }
                 }

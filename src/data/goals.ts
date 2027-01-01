@@ -4,12 +4,17 @@
 export type Goal = {
     key: string;
     name: string;
-    kind: "daily" | "weekly";
+    kind: "daily" | "weekly" | "count";
     // Daily goals
     target?: string;
     minimum?: string;
-    // Weekly goals
+    // Weekly goals: ideal and minimum sessions per week
     perWeek?: number;
+    minPerWeek?: number;
+    // Count goals: ideal and minimum per day
+    perDay?: number;
+    minPerDay?: number;
+    unit?: string;
 };
 
 export const goals: Goal[] = [
@@ -18,7 +23,9 @@ export const goals: Goal[] = [
     { key: "hermetics", name: "Hermetics", kind: "daily", target: "20 min", minimum: "5 min" },
     { key: "thai", name: "Thai", kind: "daily", target: "1 podcast", minimum: "5 min" },
     { key: "stretch", name: "Stretch", kind: "daily", target: "30 min", minimum: "5 min" },
-    { key: "bjj", name: "Brazilian Jiu-Jitsu", kind: "weekly", perWeek: 4 },
+    { key: "calls", name: "Sales calls", kind: "count", perDay: 41, minPerDay: 8, unit: "calls" },
+    { key: "bjj", name: "Brazilian Jiu-Jitsu", kind: "weekly", perWeek: 6, minPerWeek: 4 },
 ];
 
-export const dailyGoals = goals.filter((g) => g.kind === "daily");
+// Everything done each day: ticked goals and daily counts.
+export const dailyGoals = goals.filter((g) => g.kind !== "weekly");

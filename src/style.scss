@@ -1374,3 +1374,41 @@ body.timing {
         color: #fff;
     }
 }
+
+.weekly-status {
+    margin-top: -4px;
+    font-size: 14px;
+    color: var(--muted);
+}
+
+.goal[data-state="min"] .weekly-status,
+.goal[data-state="full"] .weekly-status {
+    color: var(--ok);
+}
+
+// Goals: daily tally (sales calls)
+.goal-actions-tally {
+    grid-template-columns: 64px repeat(3, 1fr);
+
+    .goal-btn {
+        align-items: center;
+    }
+
+    .goal-btn-value {
+        font-size: 20px;
+    }
+
+    .goal-btn-step:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+
+    .goal-btn-add {
+        background: var(--accent-fill);
+        border-color: var(--accent-fill);
+
+        .goal-btn-value {
+            color: #fff;
+        }
+    }
+}
