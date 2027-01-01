@@ -848,6 +848,18 @@ body.timing {
     font-variant-numeric: tabular-nums;
 }
 
+.goals-cue {
+    margin: 10px 4px 2px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text);
+
+    strong {
+        color: var(--accent);
+        font-weight: 600;
+    }
+}
+
 .goals.all-done .goals-count {
     color: var(--ok);
 }

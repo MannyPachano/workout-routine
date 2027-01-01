@@ -1,8 +1,16 @@
 ---
 import { goals, dailyGoals, holidays } from "../data/goals";
+import { tracks } from "../data/milestones";
+
+// Minutes that Done and Minimum add up to, for goals measured in hours.
+const minutes = (s?: string) => Number(/(\d+)\s*min/.exec(s ?? "")?.[1] ?? 0);
+const cue = tracks.map((t) => {
+    const g = goals.find((x) => x.key === t.goal);
+    return { goal: t.goal, metric: t.metric, label: t.label, steps: t.steps.map((s) => ({ at: s.at, text: s.text })), full: t.fullMinutes ?? minutes(g?.target), min: minutes(g?.minimum) };
+});
 ---
 
-<section class="goals" aria-labelledby="goals-title" data-holidays={JSON.stringify(holidays)}>
+<section class="goals" aria-labelledby="goals-title" data-holidays={JSON.stringify(holidays)} data-cue={JSON.stringify(cue)}>
     <header class="goals-top">
         <div class="goals-daynav">
             <button type="button" class="daynav-btn" data-goals-prev aria-label="Previous day">
@@ -29,6 +37,7 @@ import { goals, dailyGoals, holidays } from "../data/goals";
                 {dailyGoals.map((g) => <span data-bar={g.key}></span>)}
             </div>
         </div>
+        <p class="goals-cue" data-goals-cue hidden></p>
     </header>
 
     <div class="goals-layout">
@@ -306,6 +315,55 @@ import { goals, dailyGoals, holidays } from "../data/goals";
         return cell;
     };
 
+    // One line about what your practice so far usually unlocks. A milestone reached today comes first;
+    // otherwise it rotates daily between the goals that have reached one.
+    type CueTrack = { goal: string; metric: string; label: [string, string]; steps: { at: number; text: string }[]; full: number; min: number };
+    const cueTracks: CueTrack[] = JSON.parse(document.querySelector<HTMLElement>(".goals")?.dataset.cue ?? "[]");
+    const amount = (t: CueTrack, upTo: string) => {
+        let n = 0;
+        for (const [date, day] of Object.entries(log)) {
+            if (date > upTo) continue;
+            const v = day[t.goal];
+            if (v == null) continue;
+            if (t.metric === "sessions" || t.metric === "calls") n += typeof v === "number" ? v : 0;
+            else if (t.metric === "hours") n += v === "full" ? t.full : v === "min" ? t.min : 0;
+            else if (t.metric === "days") n += v === "full" || v === "min" ? 1 : 0;
+        }
+        // Hours are added up in whole minutes first, so 6 days of 20 minutes is exactly 2 hours.
+        return t.metric === "hours" ? n / 60 : n;
+    };
+    const reached = (t: CueTrack, n: number) => [...t.steps].reverse().find((s) => n >= s.at);
+    const cueLabel = (t: CueTrack, at: number) => (at === 1 ? t.label[0] : t.label[1]).replace("#", at.toLocaleString("en-US"));
+    const renderCue = () => {
+        const el = document.querySelector<HTMLElement>("[data-goals-cue]");
+        if (!el || !cueTracks.length) return;
+        const yesterday = dayKey(shift(fromKey(today), -1));
+        let pick: { t: CueTrack; s: { at: number; text: string } } | undefined;
+        for (const t of cueTracks) {
+            const s = reached(t, amount(t, today));
+            if (s && s !== reached(t, amount(t, yesterday))) {
+                pick = { t, s };
+                break;
+            }
+        }
+        if (!pick) {
+            const options = cueTracks.flatMap((t) => {
+                const s = reached(t, amount(t, today));
+                return s ? [{ t, s }] : [];
+            });
+            const [y, m, d] = today.split("-").map(Number);
+            if (options.length) pick = options[Math.round(Date.UTC(y, m - 1, d) / 86400000) % options.length];
+        }
+        if (pick) {
+            el.innerHTML = `<strong>${cueLabel(pick.t, pick.s.at)}.</strong> ${pick.s.text}`;
+        } else {
+            // Nothing reached yet: the goal closest to its first milestone.
+            const next = cueTracks.map((t) => ({ t, s: t.steps[0], f: amount(t, today) / t.steps[0].at })).sort((a, b) => b.f - a.f)[0];
+            el.innerHTML = `<strong>Coming up at ${cueLabel(next.t, next.s.at)}.</strong> ${next.s.text}`;
+        }
+        el.hidden = false;
+    };
+
     const render = () => {
         const now = goalsNow();
         today = dayKey(now);
@@ -443,6 +501,7 @@ import { goals, dailyGoals, holidays } from "../data/goals";
         });
 
         renderStats();
+        renderCue();
 
         const count = document.querySelector("[data-goals-count]");
         const due = dailyCards.length - offCount;
