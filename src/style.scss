@@ -1341,18 +1341,6 @@ body.timing {
         }
     }
 
-    .goal-btn-add {
-        background: var(--accent-fill);
-        border-color: var(--accent-fill);
-
-        .goal-btn-label {
-            color: var(--on-accent, #dcdcff);
-        }
-
-        .goal-btn-value {
-            color: #fff;
-        }
-    }
 }
 
 .goal-week .wk {
@@ -1403,14 +1391,6 @@ body.timing {
         cursor: default;
     }
 
-    .goal-btn-add {
-        background: var(--accent-fill);
-        border-color: var(--accent-fill);
-
-        .goal-btn-value {
-            color: #fff;
-        }
-    }
 }
 
 // Goals: days off (weekends and holidays) for goals that skip them
@@ -1422,4 +1402,11 @@ body.timing {
 .goals-bar span[data-state="off"] {
     background: transparent;
     box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+// Counter buttons (sales calls, BJJ) stay neutral until something is logged; a tap flashes them
+.goal-btn-add:active,
+.goal-btn-step:active:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
 }
