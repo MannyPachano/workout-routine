@@ -365,7 +365,7 @@ import { goals, dailyGoals, holidays } from "../data/goals";
                     week.innerHTML = "";
                     for (let i = 0; i < 7; i++) {
                         const d = shift(start, i);
-                        const back = Math.round((now.getTime() - d.getTime()) / 86400000);
+                        const back = Math.round((fromKey(today).getTime() - d.getTime()) / 86400000);
                         const n = sessions(key, dayKey(d));
                         const cell = dotCell(d, back);
                         cell.dataset.state = n > 0 ? "full" : "none";
