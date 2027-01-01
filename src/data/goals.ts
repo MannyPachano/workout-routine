@@ -23,7 +23,7 @@ export const goals: Goal[] = [
     { key: "meditation", name: "Meditation", kind: "daily", target: "25 min", minimum: "5 min" },
     { key: "guitar", name: "Guitar", kind: "daily", target: "20 min", minimum: "5 min" },
     { key: "hermetics", name: "Hermetics", kind: "daily", target: "20 min", minimum: "5 min" },
-    { key: "thai", name: "Thai", kind: "daily", target: "1 podcast", minimum: "5 min" },
+    { key: "thai", name: "Thai", kind: "daily", target: "1 lesson", minimum: "5 min" },
     { key: "money-mind", name: "Money in Your Mind", kind: "daily", target: "1 audio track" },
     { key: "stretch", name: "Stretch", kind: "daily", target: "30 min", minimum: "5 min" },
     { key: "calls", name: "Sales calls", kind: "count", perDay: 41, minPerDay: 8, unit: "calls", skipDaysOff: true },
