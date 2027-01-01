@@ -1,5 +1,5 @@
 ---
-import { goals } from "../data/goals";
+import { goals, dailyGoals } from "../data/goals";
 ---
 
 <section class="goals" aria-labelledby="goals-title">
@@ -24,9 +24,9 @@ import { goals } from "../data/goals";
             </span>
         </div>
         <div class="goals-summary">
-            <span class="goals-count" data-goals-count>0 of {goals.length} done</span>
+            <span class="goals-count" data-goals-count>0 of {dailyGoals.length} done</span>
             <div class="goals-bar" aria-hidden="true">
-                {goals.map((g) => <span data-bar={g.key}></span>)}
+                {dailyGoals.map((g) => <span data-bar={g.key}></span>)}
             </div>
         </div>
     </header>
@@ -51,34 +51,42 @@ import { goals } from "../data/goals";
 
     <div class="goal-list">
         {goals.map((g) => (
-            <article class="goal" data-goal={g.key}>
+            <article class="goal" data-goal={g.key} data-kind={g.kind} data-per-week={g.perWeek}>
                 <div class="goal-head">
                     <h2 class="goal-name">{g.name}</h2>
                     <span class="goal-streak" data-streak></span>
                 </div>
-                {g.when && <p class="goal-when">{g.when}</p>}
-                {g.steps && (
-                    <ul class="goal-steps">
-                        {g.steps.map((s) => <li>{s}</li>)}
-                    </ul>
+                {g.kind === "daily" ? (
+                    <div class={`goal-actions${g.minimum ? "" : " goal-actions-single"}`}>
+                        <button type="button" class="goal-btn" data-level="full" aria-pressed="false">
+                            <span class="goal-btn-label">Done</span>
+                            <span class="goal-btn-value">{g.target}</span>
+                        </button>
+                        {g.minimum && (
+                            <button type="button" class="goal-btn goal-btn-min" data-level="min" aria-pressed="false">
+                                <span class="goal-btn-label">Minimum</span>
+                                <span class="goal-btn-value">{g.minimum}</span>
+                            </button>
+                        )}
+                    </div>
+                ) : (
+                    <>
+                        <div class="goal-weekly">
+                            <span class="weekly-count" data-weekly-count>0 of {g.perWeek}</span>
+                            <span class="weekly-label" data-weekly-label>sessions this week</span>
+                        </div>
+                        <div class="goal-actions goal-actions-counter">
+                            <button type="button" class="goal-btn goal-btn-step" data-step="-1" aria-label="Remove a session">
+                                <span class="goal-btn-value">−</span>
+                            </button>
+                            <button type="button" class="goal-btn goal-btn-add" data-step="1">
+                                <span class="goal-btn-label" data-day-sessions>No sessions logged</span>
+                                <span class="goal-btn-value">Log a session</span>
+                            </button>
+                        </div>
+                    </>
                 )}
-                {g.phases?.map((p) => (
-                    <p class="goal-phase" data-from={p.from} data-to={p.to} hidden>
-                        <span>Focus this quarter</span> {p.text}
-                    </p>
-                ))}
-                {g.note && <p class="goal-note">{g.note}</p>}
-                <div class="goal-actions">
-                    <button type="button" class="goal-btn" data-level="full" aria-pressed="false">
-                        <span class="goal-btn-label">Done</span>
-                        <span class="goal-btn-value">{g.target}</span>
-                    </button>
-                    <button type="button" class="goal-btn goal-btn-min" data-level="min" aria-pressed="false">
-                        <span class="goal-btn-label">Minimum</span>
-                        <span class="goal-btn-value">{g.minimum}</span>
-                    </button>
-                </div>
-                <div class="goal-week" data-week aria-label="last 7 days"></div>
+                <div class="goal-week" data-week></div>
             </article>
         ))}
     </div>
@@ -88,7 +96,9 @@ import { goals } from "../data/goals";
 <script>
     const KEY = "goals-v1";
     type Level = "full" | "min";
-    type Log = Record<string, Record<string, Level>>;
+    // Daily goals store "full" or "min"; weekly goals store the number of sessions that day.
+    type Value = Level | number;
+    type Log = Record<string, Record<string, Value>>;
 
     const read = (): Log => {
         try {
@@ -109,8 +119,17 @@ import { goals } from "../data/goals";
         Object.assign(log, read());
     };
     const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-goal]"));
+    const dailyCards = cards.filter((c) => c.dataset.kind === "daily");
     const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const shift = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    const fromKey = (k: string) => {
+        const [y, m, d] = k.split("-").map(Number);
+        return new Date(y, m - 1, d);
+    };
+    // Weeks run Monday to Sunday.
+    const weekStart = (d: Date) => shift(d, -((d.getDay() + 6) % 7));
+    const short = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", opts);
+
     // A goals day runs from 4 AM to 4 AM, so late-night practice counts for the night before.
     const DAY_START_HOUR = 4;
     const MAX_BACK = 30;
@@ -118,8 +137,32 @@ import { goals } from "../data/goals";
     let today = dayKey(goalsNow());
     // How many days back from today you are viewing and logging (0 = today).
     let viewBack = 0;
+    let viewed = today;
 
-    const streak = (goal: string) => {
+    const sessions = (goal: string, date: string) => {
+        const v = log[date]?.[goal];
+        return typeof v === "number" ? v : 0;
+    };
+    const weekTotal = (goal: string, start: Date) => {
+        let n = 0;
+        for (let i = 0; i < 7; i++) n += sessions(goal, dayKey(shift(start, i)));
+        return n;
+    };
+
+    // Daily goals: days in a row. Weekly goals: weeks in a row that hit the target.
+    const streak = (card: HTMLElement) => {
+        const goal = card.dataset.goal ?? "";
+        if (card.dataset.kind === "weekly") {
+            const target = Number(card.dataset.perWeek ?? 1);
+            let start = weekStart(goalsNow());
+            if (weekTotal(goal, start) < target) start = shift(start, -7);
+            let n = 0;
+            while (weekTotal(goal, start) >= target && n < 520) {
+                n++;
+                start = shift(start, -7);
+            }
+            return n > 0 ? `${n}-week streak` : "";
+        }
         let d = goalsNow();
         if (!log[dayKey(d)]?.[goal]) d = shift(d, -1);
         let n = 0;
@@ -127,12 +170,7 @@ import { goals } from "../data/goals";
             n++;
             d = shift(d, -1);
         }
-        return n;
-    };
-
-    const fromKey = (k: string) => {
-        const [y, m, d] = k.split("-").map(Number);
-        return new Date(y, m - 1, d);
+        return n > 0 ? `${n}-day streak` : "";
     };
 
     // All-time totals per goal, from every day ever logged.
@@ -141,6 +179,28 @@ import { goals } from "../data/goals";
         let total = 0;
         cards.forEach((card) => {
             const key = card.dataset.goal ?? "";
+            const row = document.querySelector(`[data-stat="${key}"]`);
+            const countEl = row?.querySelector("[data-stat-count]");
+            const detailEl = row?.querySelector("[data-stat-detail]");
+
+            if (card.dataset.kind === "weekly") {
+                const target = Number(card.dataset.perWeek ?? 1);
+                let count = 0;
+                const weeks = new Map<string, number>();
+                for (const date of dates) {
+                    const n = sessions(key, date);
+                    if (!n) continue;
+                    count += n;
+                    const wk = dayKey(weekStart(fromKey(date)));
+                    weeks.set(wk, (weeks.get(wk) ?? 0) + n);
+                }
+                const hit = [...weeks.values()].filter((n) => n >= target).length;
+                total += count;
+                if (countEl) countEl.textContent = String(count);
+                if (detailEl) detailEl.textContent = `${count === 1 ? "1 session" : `${count} sessions`} · target hit ${hit === 1 ? "1 week" : `${hit} weeks`}`;
+                return;
+            }
+
             let full = 0;
             let min = 0;
             let best = 0;
@@ -148,7 +208,7 @@ import { goals } from "../data/goals";
             let prev: Date | null = null;
             for (const date of dates) {
                 const lv = log[date]?.[key];
-                if (!lv) continue;
+                if (!lv || typeof lv === "number") continue;
                 if (lv === "full") full++;
                 else min++;
                 const d = fromKey(date);
@@ -157,13 +217,10 @@ import { goals } from "../data/goals";
                 prev = d;
             }
             total += full + min;
-            const row = document.querySelector(`[data-stat="${key}"]`);
-            if (!row) return;
-            const countEl = row.querySelector("[data-stat-count]");
-            const detailEl = row.querySelector("[data-stat-detail]");
             if (countEl) countEl.textContent = String(full + min);
             if (detailEl) {
-                const parts = [`${full} done`, `${min} minimum`];
+                const parts = [`${full} done`];
+                if (card.querySelector('[data-level="min"]')) parts.push(`${min} minimum`);
                 if (best > 1) parts.push(`best streak ${best} days`);
                 detailEl.textContent = parts.join(" · ");
             }
@@ -173,20 +230,29 @@ import { goals } from "../data/goals";
         const label = document.querySelector("[data-stats-total-label]");
         if (label) label.textContent = total === 1 ? "goal completed" : "goals completed";
         const since = document.querySelector("[data-stats-since]");
-        if (since) since.textContent = dates.length ? `since ${fromKey(dates[0]).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : "";
+        if (since) since.textContent = dates.length ? `since ${short(fromKey(dates[0]), { month: "short", day: "numeric", year: "numeric" })}` : "";
     };
 
-    let viewed = today;
+    const dotCell = (date: Date, back: number) => {
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "wk";
+        cell.dataset.back = String(back);
+        if (back === 0) cell.classList.add("wk-today");
+        if (back === viewBack) cell.classList.add("wk-viewed");
+        return cell;
+    };
 
     const render = () => {
         const now = goalsNow();
         today = dayKey(now);
         const viewedDate = shift(now, -viewBack);
         viewed = dayKey(viewedDate);
-        const todayLog = log[viewed] ?? {};
+        const dayLog = log[viewed] ?? {};
+
         const dateEl = document.querySelector("[data-goals-date]");
         if (dateEl) {
-            const label = viewedDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+            const label = short(viewedDate, { weekday: "short", month: "short", day: "numeric" });
             dateEl.textContent = viewBack === 0 ? `Today · ${label}` : viewBack === 1 ? `Yesterday · ${label}` : label;
         }
         document.querySelector(".goals")?.classList.toggle("viewing-past", viewBack > 0);
@@ -200,73 +266,124 @@ import { goals } from "../data/goals";
         let done = 0;
         cards.forEach((card) => {
             const key = card.dataset.goal ?? "";
-            const level = todayLog[key];
+            const streakEl = card.querySelector("[data-streak]");
+            if (streakEl) streakEl.textContent = streak(card);
+            const week = card.querySelector("[data-week]");
+
+            if (card.dataset.kind === "weekly") {
+                const target = Number(card.dataset.perWeek ?? 1);
+                const start = weekStart(viewedDate);
+                const count = weekTotal(key, start);
+                const onDay = sessions(key, viewed);
+                const isThisWeek = dayKey(start) === dayKey(weekStart(now));
+                card.dataset.state = count >= target ? "full" : count > 0 ? "min" : "none";
+                const countEl = card.querySelector("[data-weekly-count]");
+                if (countEl) countEl.textContent = `${count} of ${target}`;
+                const labelEl = card.querySelector("[data-weekly-label]");
+                if (labelEl) labelEl.textContent = isThisWeek ? "sessions this week" : `sessions the week of ${short(start, { month: "short", day: "numeric" })}`;
+                const dayEl = card.querySelector("[data-day-sessions]");
+                const dayName = viewBack === 0 ? "today" : viewBack === 1 ? "yesterday" : short(viewedDate, { weekday: "short" });
+                if (dayEl) dayEl.textContent = onDay === 0 ? `None logged ${dayName}` : `${onDay} logged ${dayName}`;
+                const minus = card.querySelector<HTMLButtonElement>('[data-step="-1"]');
+                if (minus) minus.disabled = onDay === 0;
+                card.querySelector('[data-step="1"]')?.setAttribute("aria-pressed", String(onDay > 0));
+
+                // Monday to Sunday of the viewed week, with each day's session count.
+                if (week) {
+                    week.innerHTML = "";
+                    for (let i = 0; i < 7; i++) {
+                        const d = shift(start, i);
+                        const back = Math.round((now.getTime() - d.getTime()) / 86400000);
+                        const n = sessions(key, dayKey(d));
+                        const cell = dotCell(d, back);
+                        cell.dataset.state = n > 0 ? "full" : "none";
+                        if (back < 0) {
+                            cell.disabled = true;
+                            cell.classList.add("wk-future");
+                        }
+                        cell.innerHTML = `<i>${n > 1 ? n : ""}</i><b>${short(d, { weekday: "narrow" })}</b>`;
+                        cell.title = `${short(d, { weekday: "short", month: "short", day: "numeric" })}: ${n === 1 ? "1 session" : `${n} sessions`}`;
+                        week.appendChild(cell);
+                    }
+                }
+                return;
+            }
+
+            const lv = dayLog[key];
+            const level = typeof lv === "number" ? undefined : lv;
             if (level) done++;
             card.dataset.state = level ?? "none";
             card.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.level === level)));
             document.querySelector<HTMLElement>(`[data-bar="${key}"]`)?.setAttribute("data-state", level ?? "none");
 
-            const s = streak(key);
-            const streakEl = card.querySelector("[data-streak]");
-            if (streakEl) streakEl.textContent = s > 0 ? `${s}-day streak` : "";
-
-            const week = card.querySelector("[data-week]");
+            // The last 7 days: full dot for done, half dot for minimum.
             if (week) {
                 week.innerHTML = "";
                 for (let i = 6; i >= 0; i--) {
                     const d = shift(now, -i);
-                    const lv = log[dayKey(d)]?.[key];
-                    const cell = document.createElement("button");
-                    cell.type = "button";
-                    cell.className = "wk";
-                    cell.dataset.state = lv ?? "none";
-                    cell.dataset.back = String(i);
-                    if (i === 0) cell.classList.add("wk-today");
-                    if (i === viewBack) cell.classList.add("wk-viewed");
-                    cell.innerHTML = `<i></i><b>${d.toLocaleDateString("en-US", { weekday: "narrow" })}</b>`;
-                    cell.title = `${d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}: ${lv === "full" ? "done" : lv === "min" ? "minimum" : "not done"}`;
+                    const v = log[dayKey(d)]?.[key];
+                    const cell = dotCell(d, i);
+                    cell.dataset.state = typeof v === "string" ? v : "none";
+                    cell.innerHTML = `<i></i><b>${short(d, { weekday: "narrow" })}</b>`;
+                    cell.title = `${short(d, { weekday: "short", month: "short", day: "numeric" })}: ${v === "full" ? "done" : v === "min" ? "minimum" : "not done"}`;
                     week.appendChild(cell);
                 }
             }
-
-            const month = now.getMonth() + 1;
-            const year = now.getFullYear();
-            card.querySelectorAll<HTMLElement>(".goal-phase").forEach((p) => {
-                const from = Number(p.dataset.from);
-                const to = Number(p.dataset.to);
-                // Before 2027 starts, show the first quarter's focus.
-                p.hidden = year < 2027 ? from !== 1 : !(month >= from && month <= to);
-            });
         });
 
         renderStats();
 
         const count = document.querySelector("[data-goals-count]");
-        if (count) count.textContent = done === cards.length ? (viewBack === 0 ? "All done today" : "All done") : `${done} of ${cards.length} done`;
-        document.querySelector(".goals")?.classList.toggle("all-done", done === cards.length);
+        const all = done === dailyCards.length;
+        if (count) count.textContent = all ? (viewBack === 0 ? "All done today" : "All done") : `${done} of ${dailyCards.length} done`;
+        document.querySelector(".goals")?.classList.toggle("all-done", all);
+    };
+
+    const announce = (date: string, key: string) => {
+        document.dispatchEvent(new CustomEvent("routine:set", { detail: [{ key: `g:${date}:${key}`, v: log[date]?.[key] ?? null }] }));
+    };
+    const tidy = (date: string) => {
+        if (log[date] && !Object.keys(log[date]).length) delete log[date];
+    };
+    const buzz = () => {
+        try {
+            navigator.vibrate?.(15);
+        } catch {}
     };
 
     cards.forEach((card) => {
+        const key = card.dataset.goal ?? "";
         card.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((btn) => {
             btn.addEventListener("click", () => {
-                const key = card.dataset.goal ?? "";
                 const level = btn.dataset.level as Level;
                 const date = viewed;
                 const day = (log[date] ??= {});
                 if (day[key] === level) delete day[key];
                 else day[key] = level;
-                if (!Object.keys(day).length) delete log[date];
+                tidy(date);
                 write(log);
-                document.dispatchEvent(new CustomEvent("routine:set", { detail: [{ key: `g:${date}:${key}`, v: day[key] ?? null }] }));
+                announce(date, key);
                 render();
-                try {
-                    navigator.vibrate?.(15);
-                } catch {}
+                buzz();
+            });
+        });
+        card.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const date = viewed;
+                const next = Math.max(0, sessions(key, date) + Number(btn.dataset.step));
+                const day = (log[date] ??= {});
+                if (next > 0) day[key] = next;
+                else delete day[key];
+                tidy(date);
+                write(log);
+                announce(date, key);
+                render();
+                buzz();
             });
         });
     });
 
-    // Pick the day to view and log: arrows, "Back to today", or a dot in any card's week.
+    // Pick the day to view and log: arrows, "Today", or a dot in any card's week.
     const go = (back: number) => {
         viewBack = Math.max(0, Math.min(MAX_BACK, back));
         render();
@@ -275,8 +392,8 @@ import { goals } from "../data/goals";
     document.querySelector("[data-goals-next]")?.addEventListener("click", () => go(viewBack - 1));
     document.querySelector("[data-goals-today]")?.addEventListener("click", () => go(0));
     document.querySelector(".goal-list")?.addEventListener("click", (e) => {
-        const cell = (e.target as Element).closest<HTMLElement>(".wk");
-        if (cell?.dataset.back) go(Number(cell.dataset.back));
+        const cell = (e.target as Element).closest<HTMLButtonElement>(".wk");
+        if (cell && !cell.disabled && cell.dataset.back) go(Number(cell.dataset.back));
     });
 
     render();
